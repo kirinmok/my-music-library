@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- 
+      【莫老師研習筆記】
+      1. 存檔：請將此程式碼複製後，存成「index.html」。
+      2. 部署：上傳至 GitHub 並開啟 GitHub Pages 即可看到網頁。
+      3. 資料：記得更換下方 SHEET_CSV_URL 的連結。
+    -->
+    <title>數位音樂繪本館 - Digital Music Picture Book Library</title>
+    <!-- 引入 Tailwind CSS 與 Google Fonts -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Serif TC', serif;
+            background-color: #ffffff;
+            color: #1a1a1a;
+        }
+        .library-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1px solid #e5e7eb;
+        }
+        .library-card:hover {
+            transform: translateY(-4px);
+            border-color: #1a1a1a;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.05);
+        }
+        .modal-overlay {
+            background-color: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(8px);
+        }
+        /* 隱藏捲軸 */
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #888; }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <!-- 頂部導覽 -->
+    <header class="py-12 px-6 border-b border-gray-100 text-center">
+        <h1 class="text-3xl md:text-4xl font-bold tracking-widest mb-2">數位音樂繪本館</h1>
+        <p class="text-gray-400 text-sm tracking-widest uppercase">Digital Music Picture Book Library</p>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="max-w-7xl mx-auto px-6 py-12">
+        <div id="loading" class="text-center py-20 text-gray-500">
+            正在翻閱圖書館索引...
+        </div>
+        <div id="card-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8"></div>
+    </main>
+
+    <!-- 底部資訊 -->
+    <footer class="py-12 px-6 border-t border-gray-100 text-center text-gray-400 text-xs">
+        <p>© 2026 大業實驗中學 莫其霖 師生共同創作</p>
+    </footer>
+
+    <!-- 互動彈窗 (Modal) -->
+    <div id="modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+        <div class="modal-overlay absolute inset-0" onclick="closeModal()"></div>
+        <div class="bg-white border border-gray-200 w-full max-w-2xl p-8 relative z-10 shadow-2xl overflow-y-auto max-h-[90vh]">
+            <button onclick="closeModal()" class="absolute top-4 right-4 text-2xl hover:text-gray-400">×</button>
+            <div id="modal-content"></div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 部署關鍵步驟：
+         * 1. 到 Google Sheets 「發布到網路」 -> 選擇「CSV」格式。
+         * 2. 將產出的連結貼在下方引號中。
+         */
+        const SHEET_CSV_URL = ''; 
+
+        const MOCK_DATA = [
+            {
+                title: "德布西《月光》",
+                image: "https://images.unsplash.com/photo-1509114397022-ed747cca3f65?q=80&w=800&auto=format&fit=crop",
+                audio: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
+                desc: "印象樂派的代表作。德布西運用豐富的音色細節，描繪出月光灑落水面的波光粼粼。"
+            },
+            {
+                title: "歌劇《卡門》",
+                image: "https://images.unsplash.com/photo-1514320298573-73053110a18c?q=80&w=800&auto=format&fit=crop",
+                audio: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3",
+                desc: "其中的《哈巴奈拉舞曲》展現了強烈的異國風情與狂野的角色個性。"
+            }
+        ];
+
+        async function fetchMusicData() {
+            try {
+                if (!SHEET_CSV_URL) {
+                    renderCards(MOCK_DATA);
+                    document.getElementById('loading').classList.add('hidden');
+                    return;
+                }
+                const response = await fetch(SHEET_CSV_URL);
+                const data = await response.text();
+                const rows = data.split('\n').filter(row => row.trim() !== '');
+                const books = rows.slice(1).map(row => {
+                    const cols = row.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g);
+                    if (!cols || cols.length < 4) return null;
+                    return {
+                        title: cols[0]?.replace(/"/g, '').trim(),
+                        image: cols[1]?.replace(/"/g, '').trim(),
+                        audio: cols[2]?.replace(/"/g, '').trim(),
+                        desc: cols[3]?.replace(/"/g, '').trim()
+                    };
+                }).filter(b => b && b.title);
+                renderCards(books.length > 0 ? books : MOCK_DATA);
+                document.getElementById('loading').classList.add('hidden');
+            } catch (error) {
+                renderCards(MOCK_DATA);
+                document.getElementById('loading').classList.add('hidden');
+            }
+        }
+
+        function renderCards(books) {
+            const container = document.getElementById('card-container');
+            container.innerHTML = books.map((book) => {
+                const bookData = JSON.stringify(book).replace(/'/g, "&apos;");
+                return `
+                <div class="library-card bg-white p-4 cursor-pointer" onclick='openModal(${bookData})'>
+                    <div class="aspect-[3/4] overflow-hidden bg-gray-50 mb-4 border border-gray-100">
+                        <img src="${book.image}" alt="${book.title}" class="w-full h-full object-cover grayscale hover:grayscale-0 transition-all duration-500">
+                    </div>
+                    <h3 class="text-lg font-bold border-b border-gray-100 pb-2 mb-2">${book.title}</h3>
+                </div>
+                `;
+            }).join('');
+        }
+
+        function openModal(book) {
+            const modal = document.getElementById('modal');
+            const content = document.getElementById('modal-content');
+            content.innerHTML = `
+                <div class="flex flex-col md:flex-row gap-8">
+                    <div class="w-full md:w-1/2"><img src="${book.image}" class="w-full h-auto border"></div>
+                    <div class="w-full md:w-1/2 flex flex-col justify-center">
+                        <h2 class="text-2xl font-bold mb-4 border-b-2 border-black pb-2">${book.title}</h2>
+                        <div class="my-6"><audio controls class="w-full h-10"><source src="${book.audio}" type="audio/mpeg"></audio></div>
+                        <div class="text-sm leading-relaxed text-gray-600">${book.desc.replace(/\\n/g, '<br>').replace(/\n/g, '<br>')}</div>
+                    </div>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('modal');
+            const audio = modal.querySelector('audio');
+            if (audio) audio.pause();
+            modal.classList.add('hidden');
+            document.body.style.overflow = 'auto';
+        }
+        window.onload = fetchMusicData;
+    </script>
+</body>
+</html>
